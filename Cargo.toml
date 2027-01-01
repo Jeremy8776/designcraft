@@ -238,3 +238,8 @@ egui_system_font_provider = { git = "https://github.com/storytold/egui.git", rev
 eframe = { git = "https://github.com/storytold/egui.git", rev = "1934b1694837761c72bc078cf4ea737ff24d76aa" }
 egui_demo_lib = { git = "https://github.com/storytold/egui.git", rev = "1934b1694837761c72bc078cf4ea737ff24d76aa" }
 egui_inspection = { git = "https://github.com/storytold/egui.git", rev = "1934b1694837761c72bc078cf4ea737ff24d76aa" }
+
+# craft-libs changes DesignCraft had to prepare for, each with the test that shows it did
+# (craft-libs, docs/versioning.md, "Repin holds").
+[workspace.metadata.craft-libs.lifted-holds]
+artcraft-theme-id = "a_saved_medium_gray_stays_gray_when_artcraft_turns_navy"
