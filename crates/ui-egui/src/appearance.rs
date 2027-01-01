@@ -24,10 +24,14 @@ use serde_json::Value;
 
 use crate::theme::{Brightness, Tokens};
 
+pub mod gray_id;
+
 /// The app id whose `apps.<id>` overrides apply: the host's (`framework_host.rs`), so the framework applies the same.
 pub const APP_ID: &str = "designcraft";
 
 const PRO: &str = "craft.pro";
+/// The mid grey, Medium Dark: `craft.artcraft` until that id became the launcher's navy look ([`gray_id`]).
+const MEDIUM_GRAY: &str = "craft.pro-medium-gray";
 const ARTCRAFT: &str = "craft.artcraft";
 const PRO_LIGHT_GRAY: &str = "craft.pro-light-gray";
 
@@ -39,11 +43,11 @@ fn theme_id(id: &str) -> ThemeId {
     ThemeId::parse(id).unwrap_or_else(|_| ThemeId::suite_default())
 }
 
-/// What DesignCraft shows for every field nobody chose: ArtCraft in the dark mode (InDesign's Medium Dark), Pro in
+/// What DesignCraft shows for every field nobody chose: Pro Medium Gray in the dark mode (InDesign's Medium Dark), Pro in
 /// the light mode, the dark mode, Compact.
 pub fn defaults() -> AppDefaults {
     AppDefaults {
-        theme: ThemePair { light: theme_id(PRO), dark: theme_id(ARTCRAFT) },
+        theme: ThemePair { light: theme_id(PRO), dark: theme_id(MEDIUM_GRAY) },
         mode: ModeChoice::Dark,
         size: Size::Compact,
         sizes: Default::default(),
@@ -75,10 +79,10 @@ fn level_fields(level: Brightness) -> Option<SelectionChange> {
     }
 }
 
-/// The suite pick `window.brightness` makes for `level`: Medium Dark picks ArtCraft in the dark mode.
+/// The suite pick `window.brightness` makes for `level`: Medium Dark picks Pro Medium Gray in the dark mode.
 pub fn level_pick(level: Brightness) -> SelectionChange {
     level_fields(level).unwrap_or_else(|| SelectionChange {
-        theme_dark: Some(theme_id(ARTCRAFT)),
+        theme_dark: Some(theme_id(MEDIUM_GRAY)),
         mode: Some(ModeChoice::Dark),
         contrast: Some(ContrastChoice::Standard),
         ..SelectionChange::default()
@@ -130,6 +134,9 @@ pub struct ThemeRecord {
     /// memory.
     #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "lenient_strings")]
     pub favorite_themes: Vec<String>,
+    /// This run moved the record to the mid grey's own id ([`gray_id`]); DesignCraft's entry in the suite is next.
+    #[serde(skip)]
+    move_own: bool,
 }
 
 /// DesignCraft's own choice as `ui.json` keeps it; each field may be missing.
@@ -556,6 +563,12 @@ impl Appearance {
             return;
         }
         self.carried = true;
+        if std::mem::take(&mut record.move_own) {
+            let moved = gray_id::own_moved(&self.client().accepted().entry(&StoreScope::App(self.app.clone())));
+            if !moved.is_empty() {
+                self.follow.choose(moved);
+            }
+        }
         let own = record.own_change();
         if !own.is_empty() {
             self.follow.choose(own);
@@ -1103,7 +1116,7 @@ mod tests {
     fn a_saved_level_shows_as_its_theme_and_nothing_goes_to_the_suite() {
         for (level, theme, mode, contrast) in [
             (Brightness::Dark, PRO, Mode::Dark, Contrast::Standard),
-            (Brightness::MediumDark, ARTCRAFT, Mode::Dark, Contrast::Standard),
+            (Brightness::MediumDark, MEDIUM_GRAY, Mode::Dark, Contrast::Standard),
             (Brightness::MediumLight, PRO_LIGHT_GRAY, Mode::Light, Contrast::Standard),
             (Brightness::Light, PRO, Mode::Light, Contrast::Standard),
             (Brightness::HighContrast, PRO, Mode::Dark, Contrast::High),

@@ -36,6 +36,7 @@ mod window;
 mod window_frame;
 
 use designcraft_engine::Session;
+use designcraft_ui_egui::appearance::gray_id;
 use designcraft_ui_egui::{DesignApp, Services};
 
 struct App {
@@ -219,6 +220,9 @@ fn load_prefs(app: &mut DesignApp) {
         match designcraft_ui_egui::UiState::read_preferences(&bytes) {
             Ok(read) => {
                 app.ui = read.ui;
+                if let Some(dir) = p.parent() {
+                    gray_id::move_once(&mut app.ui.theme, dir.join(gray_id::MARK).exists());
+                }
                 if !read.intact {
                     keep_unreadable_prefs(&p, &bytes);
                 }
@@ -237,6 +241,14 @@ fn load_prefs(app: &mut DesignApp) {
     }
 }
 
+/// Writes the mark that the mid grey's id has moved in the `ui.json` beside it, once it has.
+fn mark_gray_moved(app: &DesignApp, mark: &std::path::Path) -> std::io::Result<()> {
+    if !gray_id::may_mark(&app.ui.theme) || mark.exists() {
+        return Ok(());
+    }
+    std::fs::write(mark, gray_id::MARK_TEXT)
+}
+
 fn save_prefs(app: &DesignApp) {
     if no_prefs() {
         return;
@@ -247,9 +259,12 @@ fn save_prefs(app: &DesignApp) {
         }
         if !KEEP_UI_PREFS.load(std::sync::atomic::Ordering::Relaxed)
             && let Ok(bytes) = serde_json::to_vec_pretty(&app.ui)
-            && let Err(e) = std::fs::write(&p, bytes)
         {
-            log::warn!("prefs: cannot write {}: {e}", p.display());
+            // The mark follows the moved ids, so a failed write moves them again at the next start.
+            let marked = std::fs::write(&p, bytes).and_then(|()| mark_gray_moved(app, &p.with_file_name(gray_id::MARK)));
+            if let Err(e) = marked {
+                log::warn!("prefs: cannot write {}: {e}", p.display());
+            }
         }
         let prefs = p.with_file_name("prefs.json");
         if let Ok(bytes) = serde_json::to_vec_pretty(&app.session.prefs)

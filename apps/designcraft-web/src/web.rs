@@ -4,6 +4,7 @@ use super::browser_policy::{deliver_dropped_folder, has_package_extension, has_q
 use super::prefs_store;
 use crate::graphics::{GraphicsState, RecoveryDocument, recovery_documents};
 use designcraft_engine::Session;
+use designcraft_ui_egui::appearance::ThemeRecord;
 use designcraft_ui_egui::{DesignApp, ImportRequest, ImportedFile, Inbox, PrefsSync, Services, next_import_batch};
 use wasm_bindgen::JsCast as _;
 
@@ -106,7 +107,7 @@ pub fn start() {
                         None => ui_stored.is_none(),
                     };
                     // The interface theme chosen in an earlier visit; a browser never kept the old `brightness`.
-                    let theme_stored = local_storage().and_then(|s| s.get_item(THEME_KEY).ok().flatten());
+                    let theme_stored = stored_theme();
                     app.ui.theme = theme_stored.as_deref().and_then(|json| serde_json::from_str(json).ok()).unwrap_or_default();
                     app.ui.theme.theme_migrated = true;
                     // Stored interface preferences that couldn't be read in full are kept until the next real
@@ -278,7 +279,7 @@ fn add_dom_event_listener(
 
 /// The colours of the interface theme the user chose, for the DOM panel that shows when the canvas can't paint.
 fn error_panel_colors() -> designcraft_ui_egui::theme::Tokens {
-    let stored = local_storage().and_then(|s| s.get_item(THEME_KEY).ok().flatten());
+    let stored = stored_theme();
     let dark = web_sys::window().and_then(|w| w.match_media("(prefers-color-scheme: light)").ok().flatten()).is_none_or(|q| !q.matches());
     designcraft_ui_egui::appearance::tokens_of_stored(stored.as_deref(), dark)
 }
@@ -431,6 +432,24 @@ struct WebShell {
 
 /// The local storage key of the interface theme choice (`UiState::theme`).
 const THEME_KEY: &str = "designcraft.theme";
+
+/// The local storage key that says the ids under [`THEME_KEY`] have moved (`designcraft_ui_egui::appearance::gray_id`).
+const THEME_IDS_KEY: &str = "designcraft.themeIdsMoved";
+
+/// The interface theme choice in local storage. The first visit since the mid grey has an id of its own moves it there.
+fn stored_theme() -> Option<String> {
+    let storage = local_storage()?;
+    let stored = storage.get_item(THEME_KEY).ok().flatten();
+    if storage.get_item(THEME_IDS_KEY).ok().flatten().is_some() {
+        return stored;
+    }
+    let moved = stored.map(|json| ThemeRecord::move_gray_in_json(&json));
+    // The mark follows the moved ids, so a failed write moves them again at the next visit.
+    if moved.as_deref().is_none_or(|json| write_local(THEME_KEY, json, "interface theme")) {
+        write_local(THEME_IDS_KEY, "1", "interface theme");
+    }
+    moved
+}
 
 impl WebShell {
     /// The interface theme choice goes to local storage when it changed, so it survives a reload (the suite is in
